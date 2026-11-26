@@ -22,5 +22,11 @@ namespace Expecto.Utils
 		}
 
 		public MonoBehaviour Target => _target;
+
+		public void SetTarget(MonoBehaviour target)
+		{
+			_target = target;
+			_value = null;
+		}
 	}
 }

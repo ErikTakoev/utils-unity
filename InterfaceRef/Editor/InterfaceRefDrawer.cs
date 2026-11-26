@@ -23,13 +23,31 @@ namespace Expecto.Utils.Editor
 			}
 
 			EditorGUI.BeginProperty(position, label, property);
-			EditorGUI.BeginChangeCheck();
 
-			UnityEngine.Object obj = EditorGUI.ObjectField(position, label, targetProp.objectReferenceValue, interfaceType, true);
-
-			if (EditorGUI.EndChangeCheck())
+			if (fieldInfo != null && fieldInfo.IsDefined(typeof(InterfacePrefabAttribute), false))
 			{
-				targetProp.objectReferenceValue = obj;
+				InterfaceRefEditorGUI.DrawPrefabField(
+					position,
+					label,
+					targetProp.objectReferenceValue as MonoBehaviour,
+					interfaceType,
+					selected =>
+					{
+						targetProp.serializedObject.Update();
+						targetProp.objectReferenceValue = selected;
+						targetProp.serializedObject.ApplyModifiedProperties();
+					});
+			}
+			else
+			{
+				EditorGUI.BeginChangeCheck();
+
+				UnityEngine.Object obj = EditorGUI.ObjectField(position, label, targetProp.objectReferenceValue, interfaceType, true);
+
+				if (EditorGUI.EndChangeCheck())
+				{
+					targetProp.objectReferenceValue = obj;
+				}
 			}
 
 			EditorGUI.EndProperty();
