@@ -1,16 +1,21 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
 namespace Expecto.Utils.Editor
 {
-	[CustomPropertyDrawer(typeof(InterfaceRef<>), true)]
+	[CustomPropertyDrawer(typeof(InterfaceRef<,>), true)]
 	public class InterfaceRefDrawer : PropertyDrawer
 	{
 		public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
 		{
-			Type interfaceType = GetInterfaceTypeFromField();
+			if (!TryGetRefTypesFromField(out Type interfaceType, out Type objectType))
+			{
+				interfaceType = typeof(UnityEngine.Object);
+				objectType = typeof(UnityEngine.Object);
+			}
 
 			SerializedProperty targetProp = property.propertyType == SerializedPropertyType.ObjectReference
 				? property
@@ -40,32 +45,103 @@ namespace Expecto.Utils.Editor
 			}
 			else
 			{
+				bool allowSceneObjects = typeof(Component).IsAssignableFrom(objectType)
+					|| typeof(GameObject).IsAssignableFrom(objectType)
+					|| objectType == typeof(UnityEngine.Object);
+
 				EditorGUI.BeginChangeCheck();
 
-				UnityEngine.Object obj = EditorGUI.ObjectField(position, label, targetProp.objectReferenceValue, interfaceType, true);
+				UnityEngine.Object obj = EditorGUI.ObjectField(
+					position,
+					label,
+					targetProp.objectReferenceValue,
+					interfaceType,
+					allowSceneObjects);
 
 				if (EditorGUI.EndChangeCheck())
 				{
-					targetProp.objectReferenceValue = obj;
+					if (TryResolveTargetObject(obj, interfaceType, objectType, out UnityEngine.Object resolved))
+					{
+						targetProp.objectReferenceValue = resolved;
+					}
 				}
 			}
 
 			EditorGUI.EndProperty();
 		}
 
-		private Type GetInterfaceTypeFromField()
+		private static bool TryResolveTargetObject(
+			UnityEngine.Object candidate,
+			Type interfaceType,
+			Type objectType,
+			out UnityEngine.Object resolved)
 		{
-			Type type = fieldInfo.FieldType;
+			if (candidate == null)
+			{
+				resolved = null;
+				return true;
+			}
+
+			if (objectType.IsInstanceOfType(candidate) && interfaceType.IsInstanceOfType(candidate))
+			{
+				resolved = candidate;
+				return true;
+			}
+
+			if (typeof(Component).IsAssignableFrom(objectType) && candidate is GameObject go)
+			{
+				Component comp = go.GetComponent(interfaceType);
+				if (comp != null && objectType.IsInstanceOfType(comp))
+				{
+					resolved = comp;
+					return true;
+				}
+			}
+
+			resolved = null;
+			return false;
+		}
+
+		private bool TryGetRefTypesFromField(out Type interfaceType, out Type objectType)
+		{
+			Type type = UnwrapCollectionElementType(fieldInfo?.FieldType);
 
 			while (type != null && type != typeof(object))
 			{
-				if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(InterfaceRef<>))
-					return type.GetGenericArguments()[0];
+				if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(InterfaceRef<,>))
+				{
+					Type[] args = type.GetGenericArguments();
+					interfaceType = args[0];
+					objectType = args[1];
+					return true;
+				}
 
 				type = type.BaseType;
 			}
 
-			return typeof(UnityEngine.Object); // Fallback to UnityEngine.Object if we can't find it to prevent errors
+			interfaceType = null;
+			objectType = null;
+			return false;
+		}
+
+		private static Type UnwrapCollectionElementType(Type type)
+		{
+			if (type == null)
+			{
+				return null;
+			}
+
+			if (type.IsArray)
+			{
+				return type.GetElementType();
+			}
+
+			if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
+			{
+				return type.GetGenericArguments()[0];
+			}
+
+			return type;
 		}
 
 		public override float GetPropertyHeight(SerializedProperty property, GUIContent label)

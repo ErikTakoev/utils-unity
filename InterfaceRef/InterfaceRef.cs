@@ -4,29 +4,51 @@ using UnityEngine;
 namespace Expecto.Utils
 {
 	[Serializable]
-	public class InterfaceRef<T> where T : class
+	public class InterfaceRef<TInterface, TObject>
+		where TInterface : class
+		where TObject : UnityEngine.Object
 	{
 		[SerializeField]
-		protected MonoBehaviour _target;
+		protected TObject _target;
 
-		private T _value;
+		[NonSerialized]
+		private TInterface _value;
 
-		public T Value
+		public TInterface Value
 		{
 			get
 			{
-				if (_target == null) return null;
-				_value ??= _target as T;
+				if (_target == null)
+				{
+					_value = null;
+					return null;
+				}
+
+				if (!ReferenceEquals(_value, _target))
+				{
+					_value = _target as TInterface;
+				}
+
 				return _value;
 			}
 		}
 
-		public MonoBehaviour Target => _target;
+		public TObject Target => _target;
 
-		public void SetTarget(MonoBehaviour target)
+		public void SetTarget(TObject target)
 		{
 			_target = target;
-			_value = null;
+			_value = target as TInterface;
 		}
+
+		public void SetValue(TInterface value)
+		{
+			SetTarget(value as TObject);
+		}
+	}
+
+	[Serializable]
+	public class InterfaceRef<T> : InterfaceRef<T, MonoBehaviour> where T : class
+	{
 	}
 }
